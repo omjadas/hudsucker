@@ -58,6 +58,17 @@ fn error_chain_contains<E: StdError + 'static>(
     false
 }
 
+/// Disables Nagle's algorithm on a proxied connection.
+///
+/// The proxy forwards data as it arrives, so small writes (TLS handshake
+/// messages, request headers) must not be held back waiting for the peer to
+/// acknowledge earlier data.
+pub(crate) fn set_nodelay(stream: &TcpStream) {
+    if let Err(e) = stream.set_nodelay(true) {
+        warn!(error = &e as &dyn StdError, "Failed to set TCP_NODELAY");
+    }
+}
+
 fn error_is_shutdown(err: &(dyn StdError + 'static)) -> bool {
     error_chain_contains::<hyper::Error>(err, |err| err.is_shutdown())
 }
@@ -231,7 +242,10 @@ where
                                     {
                                         let mut server =
                                             match TcpStream::connect(authority.as_ref()).await {
-                                                Ok(server) => server,
+                                                Ok(server) => {
+                                                    set_nodelay(&server);
+                                                    server
+                                                }
                                                 Err(e) => {
                                                     error!(
                                                         error = &e as &dyn StdError,
@@ -306,7 +320,10 @@ where
                             }
 
                             let mut server = match TcpStream::connect(authority.as_ref()).await {
-                                Ok(server) => server,
+                                Ok(server) => {
+                                    set_nodelay(&server);
+                                    server
+                                }
                                 Err(e) => {
                                     error!(
                                         error = &e as &dyn StdError,

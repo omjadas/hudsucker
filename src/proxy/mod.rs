@@ -135,7 +135,10 @@ where
             tokio::select! {
                 res = listener.accept() => {
                     let (tcp, client_addr) = match res {
-                        Ok((tcp, client_addr)) => (tcp, client_addr),
+                        Ok((tcp, client_addr)) => {
+                            internal::set_nodelay(&tcp);
+                            (tcp, client_addr)
+                        }
                         Err(e) => {
                             error!(error = &e as &dyn StdError, "Failed to accept incoming connection");
                             continue;
