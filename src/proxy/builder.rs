@@ -132,6 +132,7 @@ impl<CA> ProxyBuilder<WantsClient<CA>> {
     ) -> ProxyBuilder<WantsHandlers<CA, impl Connect + Clone, NoopHandler, NoopHandler, Pending<()>>>
     {
         use hyper_rustls::ConfigBuilderExt;
+        use hyper_util::client::legacy::connect::HttpConnector;
 
         let rustls_config = match ClientConfig::builder_with_provider(Arc::new(provider))
             .with_safe_default_protocol_versions()
@@ -160,7 +161,10 @@ impl<CA> ProxyBuilder<WantsClient<CA>> {
         #[cfg(feature = "http2")]
         let https = https.enable_http2();
 
-        let https = https.build();
+        let mut http = HttpConnector::new();
+        http.enforce_http(false);
+        http.set_nodelay(true);
+        let https = https.wrap_connector(http);
 
         ProxyBuilder(WantsHandlers {
             al: self.0.al,
@@ -201,7 +205,9 @@ impl<CA> ProxyBuilder<WantsClient<CA>> {
         };
 
         let tokio_tls_connector = tokio_native_tls::TlsConnector::from(tls_connector.clone());
-        let https = hyper_tls::HttpsConnector::from((HttpConnector::new(), tokio_tls_connector));
+        let mut http = HttpConnector::new();
+        http.set_nodelay(true);
+        let https = hyper_tls::HttpsConnector::from((http, tokio_tls_connector));
 
         ProxyBuilder(WantsHandlers {
             al: self.0.al,
